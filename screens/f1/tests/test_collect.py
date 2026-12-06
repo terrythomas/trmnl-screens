@@ -30,6 +30,7 @@ def next_season():
 screen = discover_screens()["f1"]
 f1 = importlib.import_module("trmnl_screens.f1.collector")
 jolpica = importlib.import_module("trmnl_screens.f1.collector.sources.jolpica")
+openmeteo = importlib.import_module("trmnl_screens.f1.collector.sources.openmeteo")
 outlines = importlib.import_module("trmnl_screens.f1.collector.outlines")
 fit = importlib.import_module("trmnl_screens.f1.collector.fit")
 
@@ -45,6 +46,32 @@ def new_york(monkeypatch, tmp_path):
     yield
     monkeypatch.undo()
     time.tzset()
+
+
+class Weather:
+    """Stands in for Open-Meteo. With `rows` set it answers an hourly row for every hour of the dates asked for
+    and a day either side, so the collector's trimming shows; with `fail` set every request fails."""
+
+    def __init__(self):
+        self.asked, self.rows, self.fail = [], False, False
+
+    def hours(self, lat, lon, first, last):
+        self.asked.append((lat, lon, first.isoformat(), last.isoformat()))
+        if self.fail:
+            raise openmeteo.OpenMeteoError("Open-Meteo returned HTTP 503")
+        if not self.rows:
+            return []
+        start = int(datetime(first.year, first.month, first.day, tzinfo=NY).timestamp()) - 86400
+        end = int(datetime(last.year, last.month, last.day, tzinfo=NY).timestamp()) + 2 * 86400
+        return [{"s": s, "off": -21600, "icon": "sun", "temp": 70} for s in range(start, end, 3600)]
+
+
+@pytest.fixture(autouse=True)
+def weather(monkeypatch):
+    """No real weather in any test; by default Open-Meteo has no rows."""
+    fake = Weather()
+    monkeypatch.setattr(f1, "OpenMeteoSource", lambda: fake)
+    return fake
 
 
 def serve(monkeypatch, current, following=None):
@@ -172,6 +199,55 @@ def test_a_failing_schedule_keeps_the_last_good_one_with_the_banner(monkeypatch,
     assert second["errors"] == first["errors"] == [{"source": "schedule", "since": "2026-10-26T10:00:00-04:00"}]
 
 
+def test_track_weather_covers_each_session_day_midnight_to_midnight(monkeypatch, drawn, weather):
+    serve(monkeypatch, httpx.Response(200, json=SEASON))
+    weather.rows = True
+    mexico = screen.collect(MONDAY)["grands_prix"][0]
+
+    # Asked at the circuit's coordinates, from a day before the first session day to a day after the last.
+    lat, lon, first, last = weather.asked[0]
+    assert (round(lat, 2), round(lon, 2), first, last) == (19.4, -99.09, "2026-10-29", "2026-11-02")
+    rows = mexico["weather"]
+    # From midnight (New York) of Friday the 30th to midnight after Sunday the 1st, when clocks go back: 73 hours.
+    assert rows[0]["s"] == datetime(2026, 10, 30, 0, 0, tzinfo=NY).timestamp()
+    assert rows[-1]["s"] == datetime(2026, 11, 1, 23, 0, tzinfo=NY).timestamp()
+    assert len(rows) == 73
+    assert rows[0] == {"s": rows[0]["s"], "off": -21600, "icon": "sun", "temp": 70}
+
+
+def test_track_weather_only_within_the_forecasts_reach(monkeypatch, drawn, weather):
+    serve(monkeypatch, httpx.Response(200, json=SEASON))
+    weather.rows = True
+    payload = screen.collect(MONDAY)
+
+    # Mexico (from Friday 30 October) and Brazil (from Friday 6 November) are within 15 days; Las Vegas is not.
+    assert ["weather" in gp for gp in payload["grands_prix"]] == [True, True, False]
+
+    # Two weeks earlier Mexico's weekend starts within reach but ends beyond it, so its request stops at the reach.
+    weather.asked.clear()
+    screen.collect(datetime(2026, 10, 16, 9, 0, tzinfo=NY))
+    assert [(first, last) for _, _, first, last in weather.asked] == [("2026-10-22", "2026-10-26"), ("2026-10-29", "2026-10-31")]
+
+
+def test_no_rows_leave_the_weather_out(monkeypatch, drawn, weather):
+    serve(monkeypatch, httpx.Response(200, json=SEASON))
+    assert all("weather" not in gp for gp in screen.collect(MONDAY)["grands_prix"])
+
+
+def test_failing_weather_keeps_the_last_rows_without_the_banner(monkeypatch, drawn, weather, caplog):
+    serve(monkeypatch, httpx.Response(200, json=SEASON))
+    weather.rows = True
+    fresh = [gp.get("weather") for gp in screen.collect(MONDAY)["grands_prix"]]
+
+    weather.fail = True
+    later = screen.collect(datetime(2026, 10, 26, 10, 0, tzinfo=NY))
+
+    assert [gp.get("weather") for gp in later["grands_prix"]] == fresh
+    assert fresh[0] and fresh[2] is None
+    assert later["errors"] == []
+    assert "weather for rodriguez skipped: Open-Meteo returned HTTP 503" in caplog.text
+
+
 def test_runs_hourly_by_default():
     assert screen.interval_minutes == 60
 
@@ -181,13 +257,17 @@ def test_fixtures_match_the_payload_contract():
         payload = json.loads(fixture.read_text())
         assert {"updated_at", "grands_prix", "outlines", "errors"} <= payload.keys(), fixture.name
         for gp in payload["grands_prix"]:
-            assert gp.keys() == {"round", "name", "location", "circuit", "circuit_name", "sessions"}, fixture.name
+            assert gp.keys() - {"weather"} == {"round", "name", "location", "circuit", "circuit_name", "sessions"}, fixture.name
+            for row in gp.get("weather", []):
+                assert row.keys() == {"s", "off", "icon", "temp"}, fixture.name
+                assert row["icon"] in {"sun", "moon", "partly", "cloud", "fog", "rain", "storm", "snow"}, fixture.name
             for s in gp["sessions"]:
                 assert s.keys() == {"kind", "name", "start", "end", "local_date"}, fixture.name
                 assert s["kind"] in jolpica.SESSIONS.values() or s["kind"] == "race", fixture.name
         assert set(payload["outlines"]) <= {gp["circuit"] for gp in payload["grands_prix"]}, fixture.name
         for outline in payload["outlines"].values():
-            assert outline.keys() == {"d", "w", "h", "angle", "x", "og"}, fixture.name
-            assert -fit.MAX_TURN <= outline["angle"] <= fit.MAX_TURN, fixture.name
-            for dev in ("x", "og"):
-                assert outline[dev].keys() == {"width", "north"}, fixture.name
+            assert outline.keys() == {"x", "og"}, fixture.name
+            for layout in outline.values():
+                assert layout.keys() == {"d", "w", "h", "angle", "slot", "width", "north"}, fixture.name
+                assert -fit.MAX_TURN <= layout["angle"] <= fit.MAX_TURN, fixture.name
+                assert layout["slot"] in fit.SLOTS, fixture.name

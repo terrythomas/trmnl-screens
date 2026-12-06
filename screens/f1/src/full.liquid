@@ -2,8 +2,9 @@
 F1, the Poster layout. Payload contract and design: docs/specs/f1-screen.md. Vocabulary: CONTEXT.md.
 The Grand Prix, the session states and whether to show at all are worked out against the render time
 (preview_now in fixtures), so the screen moves on through the weekend and leaves the playlist on the clock.
-Every X size is calc(var(--u) * Npx); the OG sets its own sizes. The outline area and name block sizes must
-match DEVICES in collector/fit.py, which places the outline and the north arrow for them.
+Every X size is calc(var(--u) * Npx); the OG sets its own sizes. The outline area, name block, weather box and
+ticket sizes must match DEVICES in collector/fit.py, which turns the outline, picks the weather slot and places the
+north arrow for them, per device.
 {%- endcomment -%}
 {%- assign now_s = preview_now | default: "now" | date: "%s" | plus: 0 -%}
 {%- comment -%}
@@ -37,6 +38,28 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
 {%- endfor -%}
 {%- assign outline = outlines[gp.circuit] -%}
 {%- assign words = gp.name | split: " Grand Prix" -%}
+{%- comment -%}
+Weather: gp.weather holds hourly rows at the circuit (s: the hour's start as an epoch, off: the circuit's UTC offset
+in seconds, icon, temp in °F). The row whose hour holds the render time is "now"; each session takes the row of the
+hour its start falls in. The circuit's clock is worked out from the epoch and off with whole numbers, never with
+the date filter, which prints in the engine's own time zone.
+{%- endcomment -%}
+{%- assign wnow = nil -%}
+{%- for r in gp.weather -%}
+  {%- assign r_e = r.s | plus: 3600 -%}
+  {%- if now_s >= r.s and now_s < r_e -%}{%- assign wnow = r -%}{%- break -%}{%- endif -%}
+{%- endfor -%}
+{%- if wnow -%}
+  {%- assign sod = now_s | plus: wnow.off | modulo: 86400 -%}
+  {%- assign hh = sod | divided_by: 3600 -%}
+  {%- assign mm = sod | modulo: 3600 | divided_by: 60 -%}
+  {%- if hh < 12 -%}{%- assign ampm = "AM" -%}{%- else -%}{%- assign ampm = "PM" -%}{%- endif -%}
+  {%- assign h12 = hh | modulo: 12 -%}{%- if h12 == 0 -%}{%- assign h12 = 12 -%}{%- endif -%}
+  {%- if mm < 10 -%}{%- assign mm = mm | prepend: "0" -%}{%- endif -%}
+{%- endif -%}
+{%- comment -%} Each device has its own outline layout: path, angle, weather slot, width and arrow. {%- endcomment -%}
+{%- assign slot_x = outline.x.slot | default: "below" -%}
+{%- assign slot_og = outline.og.slot | default: "below" -%}
 <style>
   .f1 { --u: 1; position: relative; display: grid; grid-template-rows: 1fr auto; width: 100%; height: 100%; color: #000; font-family: "Inter Variable", Inter, sans-serif; font-feature-settings: "tnum", "case"; --sw: calc(var(--u) * 14px); }
   .f1 * { box-sizing: border-box; }
@@ -47,12 +70,14 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   .f1-name span { display: block; font-size: .56em; letter-spacing: -0.02em; margin-top: calc(var(--u) * 10px); }
   .f1-loc { font-size: calc(var(--u) * 22px); font-weight: 600; margin-top: calc(var(--u) * 22px); padding-top: calc(var(--u) * 14px); border-top: calc(var(--u) * 6px) solid #000; width: fit-content; }
   .f1-area { position: absolute; inset: calc(var(--u) * 37px) calc(var(--u) * 43px) calc(var(--u) * 27px) calc(var(--u) * 43px); }
-  /* The outline sits bottom-right at the width the collector fitted (--fx, --fog: % of the area), already turned. */
+  /* The outline sits bottom-right at the width the collector fitted (--fx, --fog: % of the area), already turned.
+     Each device draws its own path, since each turns the outline on its own. */
   .f1-area > svg { position: absolute; right: 0; bottom: 0; width: var(--fx); height: auto; overflow: visible; }
+  .f1-area > svg.og { display: none; }
   .f1-area > svg path { fill: none; stroke: #000; stroke-width: var(--sw); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .f1-noline { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 48px); font-weight: 800; letter-spacing: -0.02em; }
   /* North arrow: an N and a plain arrow at the spot the collector found beside the line. The arrow turns; the N stays upright. */
-  .f1-north { position: absolute; left: var(--nx); top: var(--ny); width: calc(var(--u) * 48px); height: calc(var(--u) * 118px); transform: translate(-50%, -50%); display: grid; place-items: center; }
+  .f1-north { --r: var(--rx); position: absolute; left: var(--nx); top: var(--ny); width: calc(var(--u) * 48px); height: calc(var(--u) * 118px); transform: translate(-50%, -50%); display: grid; place-items: center; }
   .f1-nrot { display: grid; justify-items: center; gap: calc(var(--u) * 4px); transform: rotate(var(--r)); }
   .f1-nrot b { font-size: calc(var(--u) * 30px); font-weight: 900; line-height: 1; transform: rotate(calc(-1 * var(--r))); }
   .f1-nrot svg { width: calc(var(--u) * 40px); height: calc(var(--u) * 70px); }
@@ -68,6 +93,21 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   .f1-tk.over, .f1-tk.over * { text-decoration: line-through; text-decoration-thickness: calc(var(--u) * 2px); font-weight: 400; }
   .f1-tk.next { background: #000; color: #fff; }
   .f1-tk.next em { color: #fff; }
+  /* Weather: the current-conditions box beside or under the name (the slot the collector chose), and one line per ticket.
+     Icons are one sprite of Tabler outlines, drawn in currentColor; --wbg fills the cloud in front of the sun. */
+  .f1-id.x-right { display: flex; align-items: flex-start; gap: calc(var(--u) * 24px); }
+  .f1-wx { width: fit-content; }
+  .f1-id.x-below .f1-wx { margin-top: calc(var(--u) * 24px); }
+  .f1-wx span { display: block; font-size: calc(var(--u) * 18px); font-weight: 600; white-space: nowrap; }
+  .f1-wx div { display: flex; align-items: center; gap: calc(var(--u) * 10px); margin-top: calc(var(--u) * 4px); }
+  .f1-wx svg { width: calc(var(--u) * 56px); height: calc(var(--u) * 56px); }
+  .f1-wx b { font-size: calc(var(--u) * 60px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+  .f1-deg { font-style: normal; display: inline-block; width: .2em; height: .2em; border: .055em solid currentColor; border-radius: 50%; vertical-align: top; margin: .1em 0 0 .04em; }
+  .f1 svg.wi { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; --wbg: #fff; }
+  .f1-tw { font-style: normal; display: inline-flex; align-items: center; gap: calc(var(--u) * 6px); margin-top: calc(var(--u) * 8px); font-size: calc(var(--u) * 24px); font-weight: 700; line-height: 1; text-decoration: none; }
+  .f1-tw svg { width: 1.1em; height: 1.1em; }
+  .f1-tk.over .f1-tw { text-decoration: none; font-weight: 600; }
+  .f1-tk.next svg.wi { --wbg: #000; }
   /* Error banner: one black pill per failing source, top-right, as on the other screens */
   .f1-errs { position: absolute; top: calc(var(--u) * 16px); right: calc(var(--u) * 20px); z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   .f1-err { display: inline-flex; gap: 10px; align-items: center; background: #000; color: #fff; font-size: 22px; font-weight: 700; border-radius: 9px; padding: 4px 16px 5px 12px; }
@@ -80,8 +120,9 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   :is(.screen--1bit, .screen--2bit) :is(.f1-loc, .f1-tk b) { font-family: "NicoClean"; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; -webkit-font-smoothing: none; }
   :is(.screen--1bit, .screen--2bit) .f1-loc { border-top-width: 4px; padding-top: 8px; margin-top: 14px; }
   :is(.screen--1bit, .screen--2bit) .f1-area { inset: 20.5px 24.5px 14.5px 24.5px; }
-  :is(.screen--1bit, .screen--2bit) .f1-area > svg { width: var(--fog); }
-  :is(.screen--1bit, .screen--2bit) .f1-north { left: var(--nox); top: var(--noy); width: 26px; height: 72px; }
+  :is(.screen--1bit, .screen--2bit) .f1-area > svg.x { display: none; }
+  :is(.screen--1bit, .screen--2bit) .f1-area > svg.og { display: block; width: var(--fog); }
+  :is(.screen--1bit, .screen--2bit) .f1-north { --r: var(--ro); left: var(--nox); top: var(--noy); width: 26px; height: 72px; }
   :is(.screen--1bit, .screen--2bit) .f1-nrot { gap: 2px; }
   :is(.screen--1bit, .screen--2bit) .f1-nrot b { font-size: 18px; }
   :is(.screen--1bit, .screen--2bit) .f1-nrot svg { width: 26px; height: 46px; }
@@ -94,6 +135,16 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   :is(.screen--1bit, .screen--2bit) .f1-tk.over { color: #000; }
   :is(.screen--1bit, .screen--2bit) .f1-tk.over, :is(.screen--1bit, .screen--2bit) .f1-tk.over * { text-decoration-thickness: 2px; }
   :is(.screen--1bit, .screen--2bit) .f1-tk.next em { color: #fff; }
+  :is(.screen--1bit, .screen--2bit) .f1-id { display: block; }
+  :is(.screen--1bit, .screen--2bit) .f1-id.og-right { display: flex; align-items: flex-start; gap: 16px; }
+  :is(.screen--1bit, .screen--2bit) .f1-id .f1-wx { margin-top: 0; }
+  :is(.screen--1bit, .screen--2bit) .f1-id.og-below .f1-wx { margin-top: 16px; }
+  :is(.screen--1bit, .screen--2bit) .f1-wx span { font-family: "NicoClean"; font-size: 16px; font-weight: 400; -webkit-font-smoothing: none; }
+  :is(.screen--1bit, .screen--2bit) .f1-wx div { gap: 6px; margin-top: 4px; }
+  :is(.screen--1bit, .screen--2bit) .f1-wx svg { width: 36px; height: 36px; stroke-width: 2.4; }
+  :is(.screen--1bit, .screen--2bit) .f1-wx b { font-size: 40px; }
+  :is(.screen--1bit, .screen--2bit) .f1-tw { font-family: "NicoClean"; font-size: 16px; font-weight: 400; gap: 4px; margin-top: 2px; -webkit-font-smoothing: none; }
+  :is(.screen--1bit, .screen--2bit) .f1-tw svg { width: 18px; height: 18px; stroke-width: 2.4; }
   :is(.screen--1bit, .screen--2bit) .f1-errs { top: 8px; right: 10px; gap: 4px; }
   :is(.screen--1bit, .screen--2bit) .f1-err { font-size: 14px; gap: 6px; border-radius: 6px; padding: 2px 10px 3px 8px; }
 </style>
@@ -114,16 +165,34 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   </div>
   {%- endif -%}
   {%- if gp -%}
+  {%- if gp.weather -%}
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="f1w-sun" viewBox="0 0 24 24"><path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></symbol>
+    <symbol id="f1w-moon" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></symbol>
+    <symbol id="f1w-partly" viewBox="0 0 24 24"><g transform="translate(8.5 -1.5) scale(.62)"><path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M12 3v1m8 8h1m-2.4 -6.4l-.7 .7m-12.1 -.7l.7 .7"/></g><path d="M7 20a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7z" style="fill: var(--wbg)"/></symbol>
+    <symbol id="f1w-cloud" viewBox="0 0 24 24"><path d="M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878"/></symbol>
+    <symbol id="f1w-fog" viewBox="0 0 24 24"><path d="M7 16a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-12"/><path d="M5 20l14 0"/></symbol>
+    <symbol id="f1w-rain" viewBox="0 0 24 24"><path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7"/><path d="M11 13v2m0 3v2m4 -5v2m0 3v2"/></symbol>
+    <symbol id="f1w-storm" viewBox="0 0 24 24"><path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1"/><path d="M13 14l-2 4l3 0l-2 4"/></symbol>
+    <symbol id="f1w-snow" viewBox="0 0 24 24"><path d="M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7"/><path d="M11 15v.01m0 3v.01m0 3v.01m4 -4v.01m0 3v.01"/></symbol>
+  </svg>
+  {%- endif -%}
   <div class="f1-top">
-    <div class="f1-id">
-      <div class="f1-name">{{ words[0] }}{% if gp.name contains " Grand Prix" %}<span>Grand Prix{{ words[1] }}</span>{% endif %}</div>
-      <div class="f1-loc">{{ gp.location }}</div>
+    <div class="f1-id x-{{ slot_x }} og-{{ slot_og }}">
+      <div>
+        <div class="f1-name">{{ words[0] }}{% if gp.name contains " Grand Prix" %}<span>Grand Prix{{ words[1] }}</span>{% endif %}</div>
+        <div class="f1-loc">{{ gp.location }}</div>
+      </div>
+      {%- if wnow -%}
+      <div class="f1-wx"><span>Now {{ h12 }}:{{ mm }} {{ ampm }} local</span><div><svg class="wi"><use href="#f1w-{{ wnow.icon }}"/></svg><b>{{ wnow.temp }}<i class="f1-deg"></i></b></div></div>
+      {%- endif -%}
     </div>
     {%- if outline -%}
     <div class="f1-area" style="--fx: {{ outline.x.width }}%; --fog: {{ outline.og.width }}%">
-      <svg viewBox="0 0 {{ outline.w }} {{ outline.h }}"><path d="{{ outline.d }}"/></svg>
+      <svg class="x" viewBox="0 0 {{ outline.x.w }} {{ outline.x.h }}"><path d="{{ outline.x.d }}"/></svg>
+      <svg class="og" viewBox="0 0 {{ outline.og.w }} {{ outline.og.h }}"><path d="{{ outline.og.d }}"/></svg>
       {%- if outline.x.north and outline.og.north -%}
-      <div class="f1-north" style="--nx: {{ outline.x.north[0] }}%; --ny: {{ outline.x.north[1] }}%; --nox: {{ outline.og.north[0] }}%; --noy: {{ outline.og.north[1] }}%; --r: {{ outline.angle }}deg"><div class="f1-nrot"><b>N</b><svg viewBox="0 0 14 24"><path d="M7 23V3M2 8l5-5 5 5"/></svg></div></div>
+      <div class="f1-north" style="--nx: {{ outline.x.north[0] }}%; --ny: {{ outline.x.north[1] }}%; --nox: {{ outline.og.north[0] }}%; --noy: {{ outline.og.north[1] }}%; --rx: {{ outline.x.angle }}deg; --ro: {{ outline.og.angle }}deg"><div class="f1-nrot"><b>N</b><svg viewBox="0 0 14 24"><path d="M7 23V3M2 8l5-5 5 5"/></svg></div></div>
       {%- endif -%}
     </div>
     {%- else -%}
@@ -132,7 +201,10 @@ its local day: midnight of its local_date at its own offset, compared as epochs.
   </div>
   <div class="f1-strip">
     {%- for s in gp.sessions -%}
-    <div class="f1-tk{% if next_i == -1 or forloop.index0 < next_i %} over{% elsif forloop.index0 == next_i %} next{% endif %}"><b>{{ s.start | date: "%A" }}</b><strong>{{ s.start | date: "%-I:%M %p" }}</strong><em>{{ s.name }}</em></div>
+    <div class="f1-tk{% if next_i == -1 or forloop.index0 < next_i %} over{% elsif forloop.index0 == next_i %} next{% endif %}"><b>{{ s.start | date: "%A" }}</b><strong>{{ s.start | date: "%-I:%M %p" }}</strong><em>{{ s.name }}</em>
+      {%- assign s_s = s.start | date: "%s" | plus: 0 -%}{%- assign sw = nil -%}
+      {%- for r in gp.weather -%}{%- assign r_e = r.s | plus: 3600 -%}{%- if s_s >= r.s and s_s < r_e -%}{%- assign sw = r -%}{%- break -%}{%- endif -%}{%- endfor -%}
+      {%- if sw -%}<i class="f1-tw"><svg class="wi"><use href="#f1w-{{ sw.icon }}"/></svg>{{ sw.temp }}°</i>{%- endif -%}</div>
     {%- endfor -%}
   </div>
   {%- endif -%}

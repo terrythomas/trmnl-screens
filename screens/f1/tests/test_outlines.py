@@ -58,7 +58,7 @@ GP = ("Example Grand Prix", "Example City, Country")
 
 
 def points(outline):
-    """The outline's path as (x, y) points."""
+    """One device's path as (x, y) points."""
     numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", outline["d"])]
     return list(zip(numbers[::2], numbers[1::2]))
 
@@ -74,28 +74,68 @@ def test_the_outline_nearest_the_circuit_is_drawn(tmp_path):
     assert s.calls == [f"{BASE}/championships/f1-locations-2026.json", f"{BASE}/circuits/xx-1.geojson"]
 
 
+def rectangle(width, height):
+    """An invented rectangle on the equator, where a degree of longitude is as long as one of latitude."""
+    return [[0, 0], [width, 0], [width, height], [0, height], [0, 0]]
+
+
+def placed(outline, dev):
+    """One device's outline as a box in the outline area, in CSS px: (left, top, right, bottom)."""
+    box, layout = fit.DEVICES[dev], outline[dev]
+    area_w, area_h = box["w"] - box["line"], box["h"] - box["line"]
+    width = layout["width"] / 100 * area_w
+    height = width * layout["h"] / layout["w"]
+    return area_w - width, area_h - height, area_w, area_h
+
+
+def weather_box(dev, slot, name_w=None):
+    """The weather box in its slot, in CSS px from the area's top-left corner: (left, top, right, bottom)."""
+    box = fit.DEVICES[dev]
+    name_w = name_w or box["name_w"]
+    if slot == "right":
+        left = name_w + box["weather_gap"]
+        return left, 0, left + box["weather_w"], box["weather_h"]
+    top = box["name_h"] + box["weather_gap"]
+    return 0, top, box["weather_w"], top + box["weather_h"]
+
+
 def test_longitude_is_scaled_by_the_cosine_of_latitude(tmp_path):
-    width, height = size(points(store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)))
-    assert abs(width / height - 1) < 0.02
+    outline = store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)
+    for dev in ("x", "og"):
+        width, height = size(points(outline[dev]))
+        assert abs(width / height - 1) < 0.02, dev
 
 
 def test_an_outline_that_fits_as_it_is_stays_north_up(tmp_path):
-    assert store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)["angle"] == 0
+    outline = store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)
+    assert outline["x"]["angle"] == outline["og"]["angle"] == 0
 
 
 def test_a_tall_outline_turns_to_fill_the_wide_area(tmp_path):
     outline = store(tmp_path).outline("north_line", 60.0, 10.5, 2026, *GP, NOW)
-    pts = points(outline)
-    width, height = size(pts)
-    assert outline["angle"] != 0 and width > height
-    # Clockwise is positive: turned clockwise, north points to the right.
-    assert (pts[1][0] - pts[0][0]) * outline["angle"] > 0
+    for dev in ("x", "og"):
+        layout = outline[dev]
+        pts = points(layout)
+        width, height = size(pts)
+        assert layout["angle"] != 0 and width > height, dev
+        # Clockwise is positive: turned clockwise, north points to the right.
+        assert (pts[1][0] - pts[0][0]) * layout["angle"] > 0, dev
+
+
+def test_each_device_turns_the_outline_on_its_own():
+    # Twice as tall as wide: it fits upright beside the name on the X, but the OG's flatter area wants it sideways.
+    outline = fit.layout(rectangle(0.01, 0.02), *GP)
+    assert outline["x"]["angle"] == 0
+    assert outline["og"]["angle"] != 0
+    assert outline["x"]["d"] != outline["og"]["d"]
 
 
 def test_no_outline_turns_more_than_a_quarter_turn():
     # An L shape, and the same L turned upside down.
     ell = [[0, 0], [0.004, 0], [0.004, 0.001], [0.001, 0.001], [0.001, 0.003], [0, 0.003]]
-    assert all(abs(fit.layout(ell, *GP)["angle"]) <= 90 for ell in (ell, [[-x, -y] for x, y in ell]))
+    for shape in (ell, [[-x, -y] for x, y in ell]):
+        outline = fit.layout(shape, *GP)
+        assert all(abs(outline[dev]["angle"]) <= 90 for dev in ("x", "og"))
 
 
 def test_a_long_name_pushes_the_outline_into_less_room(tmp_path):
@@ -104,15 +144,44 @@ def test_a_long_name_pushes_the_outline_into_less_room(tmp_path):
     assert long["x"]["width"] < short["x"]["width"] and long["og"]["width"] < short["og"]["width"]
 
 
+def test_the_weather_box_takes_the_slot_that_leaves_the_outline_larger():
+    # Three times as wide as tall: on the X it runs under the name, where the under slot would cut off its left
+    # end, so the box goes right of the name. A square fits right of the name, out of the under slot's way.
+    wide, square = fit.layout(rectangle(0.03, 0.01), *GP), fit.layout(rectangle(0.01, 0.01), *GP)
+    assert wide["x"]["slot"] == "right"
+    assert square["x"]["slot"] == square["og"]["slot"] == "below"
+
+
+def test_the_outline_keeps_clear_of_the_weather_box():
+    for shape in (rectangle(0.03, 0.01), rectangle(0.01, 0.01), rectangle(0.01, 0.02)):
+        outline = fit.layout(shape, *GP)
+        for dev in ("x", "og"):
+            if outline[dev]["angle"]:
+                continue  # a turned rectangle's box is not its outline
+            left, top, _, _ = placed(outline, dev)
+            w_left, w_top, w_right, w_bottom = weather_box(dev, outline[dev]["slot"])
+            assert left >= w_right or top >= w_bottom, (shape, dev)
+
+
 def test_the_north_arrow_sits_outside_the_circuit_on_both_devices(tmp_path):
     outline = store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)
     for dev in ("x", "og"):
         box = fit.DEVICES[dev]
+        area_w, area_h = box["w"] - box["line"], box["h"] - box["line"]
         x, y = outline[dev]["north"]
-        # The square is anchored bottom-right at its share of the area's width; the arrow is left of it or above it.
-        left = 100 - outline[dev]["width"]
-        top = 100 - outline[dev]["width"] * (box["w"] - box["line"]) / (box["h"] - box["line"]) * outline["h"] / outline["w"]
-        assert x < left or y < top, dev
+        # The square is anchored bottom-right; the arrow is left of it or above it.
+        left, top, _, _ = placed(outline, dev)
+        assert x < left / area_w * 100 or y < top / area_h * 100, dev
+
+
+def test_the_north_arrow_keeps_clear_of_the_weather_box(tmp_path):
+    outline = store(tmp_path).outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)
+    for dev in ("x", "og"):
+        box = fit.DEVICES[dev]
+        area_w, area_h = box["w"] - box["line"], box["h"] - box["line"]
+        x, y = outline[dev]["north"][0] / 100 * area_w, outline[dev]["north"][1] / 100 * area_h
+        left, top, right, bottom = weather_box(dev, outline[dev]["slot"])
+        assert x + box["arrow"] <= left or x - box["arrow"] >= right or y + box["arrow"] <= top or y - box["arrow"] >= bottom, dev
 
 
 def test_a_new_name_lays_the_cached_line_out_again_without_a_download(tmp_path):
@@ -127,7 +196,7 @@ def test_a_cache_from_before_layouts_is_downloaded_again(tmp_path):
     (tmp_path / "outlines").mkdir()
     (tmp_path / "outlines" / "square_ring.json").write_text(json.dumps({"fetched_at": NOW.isoformat(), "uri": "data:,"}))
     s = store(tmp_path)
-    assert s.outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)["d"]
+    assert s.outline("square_ring", 60.0, 10.0, 2026, *GP, NOW)["x"]["d"]
     assert len(s.calls) == 2
 
 
