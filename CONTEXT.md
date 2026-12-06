@@ -197,7 +197,7 @@ A local date on which at least one session starts. The F1 screen is in the playl
 _Avoid_: Race week, race weekend
 
 **Circuit outline**:
-The line drawing of the track the shown Grand Prix runs on, turned by up to 90° when that draws it noticeably larger.
+The line drawing of the track the shown Grand Prix runs on, turned by up to 90° when that draws it noticeably larger. Each device turns it on its own, so the X and the OG can show the same track at different angles.
 _Avoid_: Track map, layout
 
 **North arrow**:
@@ -205,7 +205,15 @@ The "N" and arrow beside the circuit outline, pointing to north. Shown on every 
 _Avoid_: Compass
 
 **Spoiler**:
-Anything that could reveal how a session went: results, positions, the grid, standings or live status. The F1 screen never shows one, because the household often watches delayed.
+Anything that could reveal how a session went: results, positions, the grid, standings or live status. The F1 screen never shows one, because the household often watches delayed. Weather is not a spoiler, even for a session that is over.
+
+**Track weather**:
+The weather at the circuit, from the hourly forecast: the conditions now in the weather box, and each session's at the hour it starts. For a session that is over it is the weather it had; for the rest, the forecast.
+_Avoid_: Forecast (it covers past hours too), local weather (that is How's It Outside?)
+
+**Weather box**:
+The current track weather beside the name block: the circuit's local time ("Now 2:15 PM local"), a conditions icon and the temperature. It sits right of the name block or under it, whichever slot lets the circuit outline be drawn larger on that device.
+_Avoid_: Weather widget, current conditions
 
 ## Where's My Stuff? screen
 
