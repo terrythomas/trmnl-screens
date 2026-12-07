@@ -274,22 +274,26 @@ A National Weather Service watch, warning or advisory for the location that is i
 _Avoid_: Warning (one kind of alert), notice
 
 **Verdict**:
-A direct answer to "what do I bring?": a jacket grade, **Umbrella** and **Sunscreen**. Only a verdict that asks you to bring something is shown, large beside the current conditions with its reason under it ("Feels 39° at 10pm"); "no jacket", "no umbrella" and "no sunscreen" are never shown, so with nothing to bring the conditions fill the space. The jacket and umbrella verdicts look only at the waking hours of the outlook; sunscreen looks at the whole outlook.
+A direct answer to "what do I bring?": a jacket grade, **Umbrella** and **Sunscreen**. Only a verdict that asks you to bring something is shown, large beside the current conditions with its reason under it ("Feels 39° at 10pm"); "no jacket", "no umbrella" and "no sunscreen" are never shown, so with nothing to bring the conditions fill the space. Verdicts read the **Heading-out window**, not the outlook: the jacket and umbrella look at its waking hours and the current hour; sunscreen at the whole window.
 _Avoid_: Recommendation, advice, tip
 
+**Heading-out window**:
+The current hour through 6 hours from now: the hours the verdicts read, so they answer for heading out soon and not for the rest of the day.
+_Avoid_: Outlook (that is the timeline's span)
+
 **Waking hours**:
-06:00 to 22:00, the hours the jacket and umbrella verdicts look at.
+06:00 to 22:00. The jacket and umbrella verdicts look only at the waking hours of the heading-out window, plus the current hour, which always counts.
 
 **Jacket grade**:
-How much to wear against the cold, set by the coldest feels-like temperature in the waking hours of the outlook: no jacket (65°F or above), light jacket (50–64°F), heavy jacket (35–49°F), heavy jacket with hat and gloves (below 35°F). Each step has its own icon.
+How much to wear against the cold, set by the coldest feels-like temperature the jacket verdict reads in the heading-out window: no jacket (65°F or above), light jacket (50–64°F), heavy jacket (35–49°F), heavy jacket with hat and gloves (below 35°F). Each step has its own icon.
 _Avoid_: Layer, coat level
 
 **Umbrella**:
-The verdict when it will probably rain or snow: some hour in the waking hours of the outlook has a precipitation chance of 50% or more. When that hour is snow, the verdict reads **Snow** with a snow icon instead.
+The verdict when it will probably rain or snow: some hour the umbrella verdict reads in the heading-out window has a precipitation chance of 50% or more. When that hour is snow, the verdict reads **Snow** with a snow icon instead.
 _Avoid_: Rain gear
 
 **Sunscreen**:
-The verdict when the UV index reaches 3 or more at any hour of the outlook. Shown with the current UV, and the peak when it is higher, e.g. "UV 2 now · peaks 5 at 1pm".
+The verdict when the UV index reaches 3 or more at any hour of the heading-out window. Shown with the current UV, and the peak when it is higher, e.g. "UV 2 now · peaks 5 at 1pm".
 
 **Air quality**:
 The US EPA AQI as a number with a mark for its level instead of a word: a check for Good (up to 50), a yield sign for Moderate (51–100), and a siren on black from "Unhealthy for sensitive groups" (101) up.

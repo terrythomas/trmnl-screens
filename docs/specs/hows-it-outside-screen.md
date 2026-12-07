@@ -35,13 +35,15 @@ One location, from `HOWS_IT_OUTSIDE_LATITUDE` / `HOWS_IT_OUTSIDE_LONGITUDE`. Uni
 - Hours are whole hours from the next hour on, through the outlook's end.
 
 ### Verdicts
-**Waking hours** are 06:00–22:00. The jacket and umbrella verdicts read only the outlook's waking hours. A 12-hour Rolling outlook always holds some, even late at night.
+Verdicts answer "what do I bring if I head out soon?", so they read the **heading-out window**: the current hour through 6 hours from now, separate from the outlook. A cold night 12 hours off doesn't call for a coat now.
+
+**Waking hours** are 06:00–22:00. The jacket and umbrella verdicts read only the window's waking hours, plus the current hour, which always counts. Late at night that leaves the current hour alone, so the verdicts describe going out now and not the overnight low.
 
 - **Jacket grade** from the coldest feels-like temperature: `none` (65°F or above), `light` (50–64), `heavy` (35–49), `bundle` (below 35: heavy jacket with hat and gloves).
 - **Umbrella** when some hour's precipitation probability is 50% or more; `snow` instead of `rain` when that hour's weather code is snow (71–77, 85–86).
-- **Sunscreen** when the UV index reaches 3 or more at any hour of the whole outlook, the current hour included. Its reason line: "UV 2 now · peaks 5 at 1pm", naming the peak only when it rounds higher than now.
+- **Sunscreen** when the UV index reaches 3 or more at any hour of the heading-out window. Its reason line: "UV 2 now · peaks 5 at 1pm", naming the peak only when it rounds higher than now.
 - Only verdicts that ask you to bring something are shown; a jacket grade of `none`, no umbrella and no sunscreen show nothing.
-- **Reason lines:** the jacket's names the coldest feels-like temperature and its hour, "Feels 39° at 10pm" (the earliest hour on a tie); the umbrella's the highest chance and its hour, "70% at 10am" (the earliest on a tie).
+- **Reason lines:** the jacket's names the coldest feels-like temperature and its hour, "Feels 39° at 4pm" (the earliest hour on a tie); the umbrella's the highest chance and its hour, "70% at 10am" (the earliest on a tie). When that hour is the current one, it reads "now": "Feels 50° now".
 
 ### Current conditions
 Temperature; "feels 43°" when feels-like differs by 3° or more; conditions in words from the weather code ("Light rain"); today's high and low; wind ("Wind 18 mph") only above 15 mph.
@@ -128,7 +130,7 @@ The **Panel** theme, chosen from two in mock-ups (2026-10-31, round 2). Renders 
 ## Testing
 
 - **Source adapters:** pytest with `httpx.MockTransport` against invented responses in each API's real shape: request parameters, the NWS `User-Agent`, error wrapping without URL, key or coordinates.
-- **Rules:** pytest with a fixed `now`: the outlook switch at 06:00 and 10:00, waking hours and the late-night fallback, each jacket step's edges, umbrella at 49/50% and snow, sunscreen at UV 2.9/3, alert filtering and order, pollen hiding, AQI at 100/101, forecast re-slicing when stale.
+- **Rules:** pytest with a fixed `now`: the outlook switch at 06:00 and 10:00, the heading-out window and its edges, waking hours and the current hour late at night, each jacket step's edges, umbrella at 49/50% and snow, sunscreen at UV 2.9/3, alert filtering and order, pollen hiding, AQI at 100/101, forecast re-slicing when stale.
 - **Template:** checked by eye in `trmnlp serve` with every fixture on the OG and the X, then once on LaraPaper.
 
 ## Out of scope (v1)

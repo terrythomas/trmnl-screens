@@ -32,29 +32,39 @@ def clock(t: datetime) -> str:
     return t.strftime("%-I:%M%p").lower().replace(":00", "")
 
 
-def verdicts(hours: list[dict], now: datetime) -> dict:
-    """What to bring, from the outlook. Jacket and umbrella read only its waking hours (06:00–22:00).
+HEADING_OUT = timedelta(hours=6)
 
-    A 12-hour Rolling outlook always holds some waking hours, so there is no next-morning fallback.
-    """
-    _, window = outlook(hours, now)
-    waking = [h for h in window if 6 <= hour_of(h).hour <= 22]
+
+def heading_out(hours: list[dict], now: datetime) -> list[dict]:
+    """The heading-out window: the current hour through 6 hours from now, what the verdicts read."""
+    start = local(now).replace(minute=0, second=0, microsecond=0)
+    return [h for h in hours if start <= hour_of(h) <= local(now) + HEADING_OUT]
+
+
+def verdicts(hours: list[dict], now: datetime) -> dict:
+    """What to bring if you head out soon, from the heading-out window. Jacket and umbrella read only its
+    waking hours (06:00–22:00) and the current hour, which always counts, so late at night they read now."""
+    window = heading_out(hours, now)
+    current = window[0]
+    waking = [h for h in window if h is current or 6 <= hour_of(h).hour <= 22]
     result = {}
+
+    def at(h):
+        return "now" if h is current else f"at {clock(hour_of(h))}"
 
     coldest = min(waking, key=lambda h: h["feels"])  # min/max keep the earliest on a tie
     result["jacket"] = next((grade for floor, grade in JACKET if round(coldest["feels"]) >= floor), "bundle")
     if result["jacket"] != "none":
-        result["jacket_why"] = f"Feels {round(coldest['feels'])}° at {clock(hour_of(coldest))}"
+        result["jacket_why"] = f"Feels {round(coldest['feels'])}° {at(coldest)}"
 
     wettest = max(waking, key=lambda h: h["precip"])
     result["umbrella"] = None
     if wettest["precip"] >= 50:
         result["umbrella"] = "snow" if wettest["code"] in SNOW_CODES else "rain"
-        result["umbrella_why"] = f"{wettest['precip']}% at {clock(hour_of(wettest))}"
+        result["umbrella_why"] = f"{wettest['precip']}% {at(wettest)}"
 
-    current = next(h for h in hours if hour_of(h) == local(now).replace(minute=0, second=0, microsecond=0))
     peak = max(window, key=lambda h: h["uv"])
-    result["sunscreen"] = max(current["uv"], peak["uv"]) >= 3
+    result["sunscreen"] = peak["uv"] >= 3
     result["uv"] = f"UV {round(current['uv'])} now"
     if round(peak["uv"]) > round(current["uv"]):
         result["uv"] += f" · peaks {round(peak['uv'])} at {clock(hour_of(peak))}"

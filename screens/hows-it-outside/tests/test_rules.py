@@ -46,18 +46,39 @@ def test_outlook_switches_from_day_to_rolling_at_10am(now, kind, first, last, co
     assert (times(window)[0], times(window)[-1], len(window)) == (first, last, count)
 
 
-NOON = at(31, 12, 30)  # Rolling outlook 13:00 to 00:00; waking hours 13:00 to 22:00
+NOON = at(31, 12, 30)  # Heading-out window 12:00 to 18:00
+
+
+@pytest.mark.parametrize("now, first, last", [(NOON, "12", "18"), (at(31, 12, 0), "12", "18"), (at(31, 23, 10), "23", "05")])
+def test_heading_out_window_runs_from_the_current_hour_to_6_hours_ahead(now, first, last):
+    window = rules.heading_out(hours(), now)
+    assert (times(window)[0], times(window)[-1]) == (first, last)
 
 
 @pytest.mark.parametrize("coldest, grade", [(65, "none"), (64, "light"), (50, "light"), (49, "heavy"),
                                             (35, "heavy"), (34, "bundle")])
 def test_jacket_grade_steps(coldest, grade):
-    assert rules.verdicts(hours({"31 20": {"feels": coldest}}), NOON)["jacket"] == grade
+    assert rules.verdicts(hours({"31 17": {"feels": coldest}}), NOON)["jacket"] == grade
 
 
-def test_jacket_reads_only_waking_hours_and_names_the_earliest_coldest():
-    v = rules.verdicts(hours({"31 23": {"feels": 20}, "31 16": {"feels": 39}, "31 22": {"feels": 39}}), NOON)
-    assert (v["jacket"], v["jacket_why"]) == ("heavy", "Feels 39° at 4pm")
+def test_jacket_ignores_cold_past_the_heading_out_window_and_names_the_earliest_coldest():
+    v = rules.verdicts(hours({"31 22": {"feels": 30}, "31 14": {"feels": 55}, "31 17": {"feels": 55}}), NOON)
+    assert (v["jacket"], v["jacket_why"]) == ("light", "Feels 55° at 2pm")
+
+
+def test_jacket_counts_the_current_hour_and_says_now():
+    v = rules.verdicts(hours({"31 12": {"feels": 40}}), NOON)
+    assert (v["jacket"], v["jacket_why"]) == ("heavy", "Feels 40° now")
+
+
+def test_late_at_night_jacket_reads_the_current_hour_not_the_overnight_low():
+    v = rules.verdicts(hours({"31 23": {"feels": 45}, "1 03": {"feels": 20}}), at(31, 23, 10))
+    assert (v["jacket"], v["jacket_why"]) == ("heavy", "Feels 45° now")
+
+
+def test_jacket_reads_morning_hours_inside_the_window():
+    v = rules.verdicts(hours({"1 04": {"feels": 20}, "1 06": {"feels": 33}}), datetime(2026, 11, 1, 1, tzinfo=NY))
+    assert (v["jacket"], v["jacket_why"]) == ("bundle", "Feels 33° at 6am")
 
 
 def test_no_jacket_has_no_reason():
@@ -73,8 +94,9 @@ def test_umbrella_from_half_chance_and_snow_codes(chance, code, umbrella, why):
     assert v.get("umbrella_why") == why
 
 
-def test_umbrella_ignores_rain_overnight():
-    assert rules.verdicts(hours({"31 23": {"precip": 90, "code": 63}}), NOON)["umbrella"] is None
+def test_umbrella_ignores_rain_past_the_heading_out_window_and_overnight():
+    assert rules.verdicts(hours({"31 19": {"precip": 90, "code": 63}}), NOON)["umbrella"] is None
+    assert rules.verdicts(hours({"1 02": {"precip": 90, "code": 63}}), at(31, 23, 10))["umbrella"] is None
 
 
 @pytest.mark.parametrize("peak, sunscreen, line", [(2.9, False, "UV 1 now · peaks 3 at 2pm"),
@@ -87,6 +109,10 @@ def test_sunscreen_from_uv_3(peak, sunscreen, line):
 def test_sunscreen_counts_the_current_hour_and_names_no_peak_that_is_not_higher():
     v = rules.verdicts(hours({"31 12": {"uv": 5.4}, "31 13": {"uv": 4.6}}), NOON)
     assert (v["sunscreen"], v["uv"]) == (True, "UV 5 now")
+
+
+def test_sunscreen_ignores_uv_past_the_heading_out_window():
+    assert rules.verdicts(hours({"31 13": {"uv": 6}}), at(31, 6, 30))["sunscreen"] is False
 
 
 DAYS = [{"date": "2026-10-31", "high": 61.4, "low": 46.6, "sunrise": "2026-10-31T07:27", "sunset": "2026-10-31T17:52"},
