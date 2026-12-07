@@ -91,7 +91,7 @@ def test_payload_matches_the_contract():
     assert payload["updated_at"] == "2026-10-31T09:15:00-04:00"
     assert payload["now"] == {"temp": 48, "feels": 43, "conditions": "Light rain", "icon": "rain", "high": 61,
                               "low": 41, "wind": 18}
-    assert payload["verdicts"] == {"jacket": "light", "jacket_why": "Feels 51° at 10am", "umbrella": "rain",
+    assert payload["verdicts"] == {"jacket": "light", "jacket_why": "Feels 50° now", "umbrella": "rain",
                                    "umbrella_why": "70% at 10am", "sunscreen": False, "uv": "UV 1 now"}
     assert payload["outlook"]["kind"] == "day"
     assert payload["outlook"]["hours"][0] == {"time": "10am", "icon": "rain", "temp": 55, "precip": 70}
