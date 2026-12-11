@@ -1,6 +1,6 @@
 # Spec: Bull or Bear?, Cha-Ching! and Payday screens (v1)
 
-Status: requirements settled (2026-11-24); Bull or Bear? layout chosen (Poster theme, split-scale chart with a dashed hatch); Cha-Ching! and Payday layouts in the same language; source facts to confirm (see Open source checks)
+Status: Bull or Bear? v1 built (Poster theme, split-scale chart with a dashed hatch); Cha-Ching! and Payday specified but not built yet; source facts to confirm (see Open source checks)
 Glossary: [CONTEXT.md](../../CONTEXT.md) · Decisions: [docs/adr/](../adr/)
 
 ## Problem

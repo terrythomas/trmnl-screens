@@ -1,6 +1,6 @@
 # Spec: Game Time screen (v1)
 
-Status: design settled, ready for issues
+Status: v1 live (2026-10); see the README for setup
 Glossary: [CONTEXT.md](../../CONTEXT.md) · Decisions: [docs/adr/](../adr/)
 
 ## Problem

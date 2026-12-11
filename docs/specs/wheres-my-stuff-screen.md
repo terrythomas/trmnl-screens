@@ -1,6 +1,6 @@
 # Spec: Where's My Stuff? screen (v1)
 
-Status: requirements and design settled (2026-10-30); two source facts to confirm with real data (see Open source checks)
+Status: v1 live (2026-10-30); two source facts still to confirm with real data (see Open source checks)
 Glossary: [CONTEXT.md](../../CONTEXT.md) · Decisions: [docs/adr/](../adr/)
 
 ## Problem

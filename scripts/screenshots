@@ -1,0 +1,115 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["python-liquid>=2", "pillow>=12"]
+# ///
+"""Render the README's screen mock-ups from each screen's sample fixture, on both devices.
+
+    uv run scripts/screenshots              # every screen
+    uv run scripts/screenshots f1 media     # some screens
+
+Writes docs/images/screens/<screen>-x.png (1872×1404, 16 grays) and <screen>-og.png (800×480, 1-bit).
+No container is needed: the template is rendered with python-liquid, inside the TRMNL framework's
+CSS (loaded from trmnl.com), and photographed with headless Firefox (`FIREFOX` overrides the binary).
+Fixtures are invented, so the images are safe to publish.
+
+These are mock-ups, not device renders: Firefox, not LaraPaper's browser, lays out the page, and the
+gray levels and dithering are approximations. Check a screen on a device before trusting fine detail.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from liquid import Environment
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "images" / "screens"
+
+# Screen → fixture shown in the README.
+SHOTS = {
+    "media": "variants/full.json",
+    "calendar": "sample.json",
+    "game-time": "sample.json",
+    "f1": "sample.json",
+    "hows-it-outside": "sample.json",
+    "wheres-my-stuff": "sample.json",
+    "bull-or-bear": "sample.json",
+}
+
+# Device → (screen classes LaraPaper sets, logical width, height, zoom). The X is 1872×1404 pixels,
+# which the framework lays out as 1040×780 and zooms 1.8×.
+DEVICES = {
+    "x": ("screen screen--4bit screen--v2 screen--lg screen--density-2x screen--1x", 1040, 780, 1.8),
+    "og": ("screen screen--1bit screen--og_png screen--md", 800, 480, 1),
+}
+
+
+def page(screen: str, fixture: str, device: str) -> str:
+    """The screen's full layout as a standalone HTML page, the way LaraPaper wraps it."""
+    src = ROOT / "screens" / screen / "src"
+    data = json.loads((ROOT / "screens" / screen / "fixtures" / fixture).read_text())
+    trmnl = data.setdefault("trmnl", {})
+    trmnl.setdefault("user", {}).setdefault("utc_offset", 0)
+    trmnl.setdefault("plugin_settings", {}).setdefault("custom_fields_values", {})
+    # LaraPaper puts shared.liquid in front of every layout.
+    shared = src / "shared.liquid"
+    text = (shared.read_text() if shared.exists() else "") + (src / "full.liquid").read_text()
+    body = Environment().parse(text).render(data)
+    classes, w, h, zoom = DEVICES[device]
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://trmnl.com/css/latest/plugins.css">
+<script src="https://trmnl.com/js/latest/plugins.js"></script>
+<style>html{{zoom:{zoom}}}html,body{{margin:0;padding:0;width:{w}px;height:{h}px;overflow:hidden}}</style>
+</head><body class="environment trmnl"><div class="{classes}"><div class="view view--full">{body}</div></div></body></html>"""
+
+
+def workdir() -> str | None:
+    """Where pages and raw shots go: a snap-packaged Firefox can reach neither the system temp folder
+    nor a hidden folder, so with one, use a plain folder in home. SCREENSHOTS_TMP overrides both."""
+    if os.environ.get("SCREENSHOTS_TMP"):
+        return os.environ["SCREENSHOTS_TMP"]
+    if "FIREFOX" not in os.environ and Path("/snap/bin/firefox").exists():
+        return str(Path.home())
+    return None
+
+
+def shoot(html: Path, png: Path, device: str) -> None:
+    _, w, h, zoom = DEVICES[device]
+    firefox = os.environ.get("FIREFOX", "firefox")
+    raw = html.with_suffix(".png")
+    subprocess.run(
+        [firefox, "--headless", "--screenshot", str(raw), f"--window-size={round(w * zoom)},{round(h * zoom)}",
+         html.as_uri()],
+        check=True, timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    im = Image.open(raw).convert("L")
+    # The X shows 16 grays; the OG is 1-bit, dithered.
+    im = im.point(lambda v: round(v / 17) * 17) if device == "x" else im.convert("1")
+    im.save(png, optimize=True)
+
+
+def main(screens: list[str]) -> int:
+    unknown = [s for s in screens if s not in SHOTS]
+    if unknown:
+        sys.exit(f"no mock-up for: {', '.join(unknown)} (known: {', '.join(SHOTS)})")
+    if "media" in screens and not (ROOT / "screens/media/fixtures/variants/full.json").exists():
+        subprocess.run([sys.executable, str(ROOT / "screens/media/fixtures/variants.py")], check=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=workdir(), prefix="trmnl-screenshots-") as tmp:
+        for screen in screens:
+            for device in DEVICES:
+                html = Path(tmp, f"{screen}-{device}.html")
+                html.write_text(page(screen, SHOTS[screen], device))
+                png = OUT / f"{screen}-{device}.png"
+                shoot(html, png, device)
+                print(png.relative_to(ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:] or list(SHOTS)))
