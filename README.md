@@ -2,7 +2,7 @@
 
 Custom e-ink dashboard screens for [TRMNL](https://usetrmnl.com) devices, served by a self-hosted [LaraPaper](https://github.com/usetrmnl/larapaper) instance. Each screen pairs a Liquid template with a Python collector that gathers its data and pushes it to a LaraPaper webhook. Every screen has a layout for the TRMNL X and one for the TRMNL OG, from the same template.
 
-> **A personal project, shared as is.** These screens are built around one specific setup: its services, its devices and the questions it wanted answered at a glance. They're open source mostly as an example for anyone thinking about something similar: take the ideas, borrow the parts that fit, and build your own. Running it unchanged works, but expect to adapt it to your own needs.
+> **A personal project, shared as is.** These screens are built around one specific setup: its services, its devices and the questions it wanted answered at a glance. The whole project, code and docs, was vibe coded with [Claude Code](https://claude.com/claude-code). They're open source mostly as an example for anyone thinking about something similar: take the ideas, borrow the parts that fit, and build your own. Running it unchanged works, but expect to adapt it to your own needs.
 
 | Screen | What it answers | Data from |
 |---|---|---|
