@@ -12,6 +12,19 @@ Custom e-ink dashboard screens for [TRMNL](https://usetrmnl.com) devices, served
 | [Where's My Stuff?](#wheres-my-stuff) | Where are my deliveries? | Parcel |
 | [Bull or Bear?](#bull-or-bear) | Did one of my stocks just make a big move? | Yahoo, Finnhub, Nasdaq |
 
+## Why self-hosted
+
+TRMNL's own plugins and its hosted platform cover a lot, but this project runs its screens on a self-hosted LaraPaper server instead, for two reasons:
+
+1. **Data from the local network stays there.** Plex, Sonarr and Radarr, and other services on a home network, are reachable only from inside it. The collector runs next to them and pushes to LaraPaper on the same network, so nothing has to be exposed to the internet for a cloud service to reach it, and no tokens for those services leave the network.
+2. **Most screens show up only when they matter.** A screen can take itself out of the playlist, so the device shows what's relevant now instead of cycling through everything:
+   - **Bull or Bear?** appears only on a big move for that stock, its earnings day, or a dividend pay date, during market hours.
+   - **Calendar** appears only while there are meetings left today.
+   - **Game Time** appears only on days a followed team plays, **F1** only on race-weekend session days, and **Where's My Stuff?** only while there are deliveries to track.
+   - **What to Watch** and **How's It Outside?** are always on.
+
+   Each template makes that call itself, against the render time, so a screen appears and disappears on time even between collector runs. The rules behind it (a stock's own volatility, the phone's calendar, the league schedules) need custom code, and that wasn't possible with the off-the-shelf plugins or TRMNL's hosted setup.
+
 ## Screens
 
 The images are mock-ups made from each screen's sample fixture, so every title, team and number in them is invented. The X is on the left (1872×1404, 16 grays) and the OG on the right (800×480, black and white). They are rendered in a desktop browser, not on a device, so fine detail can differ. Regenerate them with `uv run scripts/screenshots` (see [Development](#development)).
@@ -39,7 +52,7 @@ Collects every 15 minutes. Spec: [docs/specs/media-screen.md](docs/specs/media-s
 <td width="40%"><img src="docs/images/screens/calendar-og.png" alt="Calendar on the TRMNL OG: the same countdown, Next card and agenda in a narrower column"></td>
 </tr></table>
 
-The meeting you're in and how long it has left (or how long until the next one), what's next, and the rest of today, with free blocks inside the workday and conflicts marked. An iOS Shortcut pushes the events from the phone's calendar, so it works with calendars no server can reach ([ADR-0007](docs/adr/0007-calendar-screen-fed-by-phone-kept-fresh-by-collector.md)). On a light day the X gives the whole screen to the current and next meeting. There is also a `half_vertical` layout for LaraPaper mashups.
+The meeting you're in and how long it has left (or how long until the next one), what's next, and the rest of today, with free blocks inside the workday and conflicts marked. An iOS Shortcut pushes the events from the phone's calendar, so it works with calendars no server can reach ([ADR-0007](docs/adr/0007-calendar-screen-fed-by-phone-kept-fresh-by-collector.md)). On a light day the X gives the whole screen to the current and next meeting. The screen leaves the playlist once no meetings are left today. There is also a `half_vertical` layout for LaraPaper mashups.
 
 The collector refreshes the countdown every 15 minutes between phone syncs. Payload and Shortcut: [docs/calendar-sync.md](docs/calendar-sync.md).
 
