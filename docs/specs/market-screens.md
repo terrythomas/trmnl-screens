@@ -26,7 +26,7 @@ The primary **Device** for both is the OG, the display watched during the workin
 ### Trading day and market window
 - A **Trading day** is a day the New York Stock Exchange holds a session, from `exchange_calendars` (`XNYS`), offline. Early-close days are trading days; their regular session ends at the early close and after hours runs four hours past it.
 - The **Market window** is 09:30 to 20:00 ET on a trading day (earlier end on early-close days, as above). Pre-market trading is ignored.
-- The collector runs every 15 minutes inside the market window and not at all outside it: `next_run_minutes` sleeps until the next window opens.
+- The collector runs every 15 minutes around the clock. Outside the market window a run fetches nothing and pushes a hidden screen, so the runs cost no requests. When the next window opens sooner than the next run, `next_run_minutes` moves that run to just after the open, so the first move of the day shows at once. The runner never delays a run past its interval, so this can only bring a run forward.
 - Each payload carries `visible_until`, the end of the current market window. The template sets `TRMNL_SKIP_DISPLAY` when the render time is past it, so a screen shown at 19:45 is gone at 20:00 without another push.
 
 ### Volatility and big move
