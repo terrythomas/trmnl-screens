@@ -1,6 +1,6 @@
 # Spec: Media screen (v1) and repo foundation
 
-Status: ready for tickets
+Status: v1 live (2026-10); see the README for setup
 Glossary: [CONTEXT.md](../../CONTEXT.md) · Decisions: [docs/adr/](../adr/)
 
 ## Problem

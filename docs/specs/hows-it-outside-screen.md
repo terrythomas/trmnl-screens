@@ -1,6 +1,6 @@
 # Spec: How's It Outside? screen (v1)
 
-Status: collector and template built (2026-11-01); LaraPaper check next
+Status: v1 live (2026-11-20); verdict window widened to 6 hours (2026-12-07)
 Glossary: [CONTEXT.md](../../CONTEXT.md) · Decisions: [docs/adr/](../adr/)
 
 ## Problem
